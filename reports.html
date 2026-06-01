@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SourceGuard — Reports</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M2 6 L11 2 L20 6 L20 13 C20 17.5 16 19.5 11 21 C6 19.5 2 17.5 2 13 Z' fill='%231E2A33'/%3E%3Cpath d='M7 11 L10.2 14 L15.5 8.5' stroke='%236FB7BC' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"/>
+</head>
+<body>
+  <div class="page">
+    <div class="page-head">
+      <h1 class="page-title">Reports</h1>
+      <div class="page-sub">Margin protected, exposure flow, sourcing cycle time, dual-source coverage, and stockout incidents avoided. Mock data, current FY.</div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-range="ytd">Year-to-date</button>
+      <button class="tab" data-range="qtd">Quarter-to-date</button>
+      <button class="tab" data-range="mtd">Month-to-date</button>
+    </div>
+
+    <div class="report-grid">
+      <div class="report-tile">
+        <div class="rt-label">Margin protected · YTD</div>
+        <div class="rt-value green" id="kpi-margin-ytd">$0</div>
+        <div class="rt-delta" id="kpi-margin-delta">+$596K MTD</div>
+      </div>
+      <div class="report-tile">
+        <div class="rt-label">Exposure assessed vs. actioned</div>
+        <div class="rt-value" id="kpi-exposure">— / —</div>
+        <div class="rt-delta" id="kpi-exposure-pct">— actioned</div>
+      </div>
+      <div class="report-tile">
+        <div class="rt-label">Sourcing cycle time · avg</div>
+        <div class="rt-value" id="kpi-cycle">— hr</div>
+        <div class="rt-delta" id="kpi-cycle-delta">↓ 38% vs. baseline</div>
+      </div>
+      <div class="report-tile">
+        <div class="rt-label">Dual-source coverage · stockouts avoided</div>
+        <div class="rt-value" id="kpi-dual">— · —</div>
+        <div class="rt-delta">+11 pts since Jan</div>
+      </div>
+    </div>
+
+    <div class="report-charts">
+      <div class="chart-card">
+        <h3>Margin protected by month</h3>
+        <div class="ch-sub">In $ thousands · current FY · MTD partial</div>
+        <svg id="chart-margin" class="chart-svg" viewBox="0 0 720 260" preserveAspectRatio="none"></svg>
+        <div class="legend">
+          <span><span class="sw" style="background: var(--green);"></span> Margin protected</span>
+          <span class="muted">Source: Scenario + PO Orchestration agents</span>
+        </div>
+      </div>
+      <div class="chart-card">
+        <h3>Dual-source coverage</h3>
+        <div class="ch-sub">Share of category spend with a qualified alternate</div>
+        <svg id="chart-dual" class="chart-svg" viewBox="0 0 360 260" preserveAspectRatio="none"></svg>
+        <div class="legend">
+          <span><span class="sw" style="background: var(--teal);"></span> Coverage %</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="report-charts" style="grid-template-columns: 1.5fr 1fr;">
+      <div class="chart-card">
+        <h3>Exposure assessed vs. actioned</h3>
+        <div class="ch-sub">$ thousands · paired bars per month</div>
+        <svg id="chart-flow" class="chart-svg" viewBox="0 0 720 260" preserveAspectRatio="none"></svg>
+        <div class="legend">
+          <span><span class="sw" style="background: var(--blue);"></span> Assessed</span>
+          <span><span class="sw" style="background: var(--teal);"></span> Actioned</span>
+        </div>
+      </div>
+      <div class="chart-card">
+        <h3>Coverage by category</h3>
+        <div class="ch-sub">Dual-source coverage today · target 75%+</div>
+        <div id="cat-bars"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script>
+    SG.renderNav('reports');
+    SG.renderActivityBar();
+
+    const R = SG_DATA.reports;
+
+    // Range multipliers (mock — change figures slightly per range)
+    const ranges = {
+      ytd: { marginMul: 1.0,  expMul: 1.0,  cycleAdj: 0,    labelMargin: 'YTD' },
+      qtd: { marginMul: 0.42, expMul: 0.5,  cycleAdj: -0.4, labelMargin: 'QTD' },
+      mtd: { marginMul: 0.14, expMul: 0.18, cycleAdj: -0.8, labelMargin: 'MTD' }
+    };
+    let activeRange = 'ytd';
+
+    function renderKPIs() {
+      const r = ranges[activeRange];
+      document.getElementById('kpi-margin-ytd').textContent =
+        '$' + (R.kpis.marginProtectedYTD * r.marginMul / 1_000_000).toFixed(2) + 'M';
+      document.querySelector('.report-tile .rt-label').textContent =
+        'Margin protected · ' + r.labelMargin;
+      const expA = R.kpis.exposureAssessed * r.expMul;
+      const expB = R.kpis.exposureActioned * r.expMul;
+      document.getElementById('kpi-exposure').textContent =
+        '$' + (expA / 1_000_000).toFixed(1) + 'M / $' + (expB / 1_000_000).toFixed(1) + 'M';
+      document.getElementById('kpi-exposure-pct').textContent =
+        Math.round((expB / expA) * 100) + '% actioned';
+      document.getElementById('kpi-cycle').textContent =
+        Math.max(2, R.kpis.avgSourcingCycleHrs + r.cycleAdj).toFixed(1) + ' hr';
+      document.getElementById('kpi-dual').textContent =
+        Math.round(R.kpis.dualSourceCoverage * 100) + '% · ' + R.kpis.stockoutsAvoided;
+    }
+
+    // Margin chart — area + line
+    function renderMarginChart() {
+      const svg = document.getElementById('chart-margin');
+      const W = 720, H = 260, padL = 50, padR = 18, padT = 18, padB = 38;
+      const data = R.marginProtectedByMonth;
+      const xs = i => padL + (i / (data.length - 1)) * (W - padL - padR);
+      const max = Math.max(...data.map(d => d.v)) * 1.1;
+      const ys = v => H - padB - (v / max) * (H - padT - padB);
+      let path = `M ${xs(0)} ${ys(data[0].v)}`;
+      data.slice(1).forEach((d, i) => { path += ` L ${xs(i + 1)} ${ys(d.v)}`; });
+      let area = path + ` L ${xs(data.length - 1)} ${H - padB} L ${xs(0)} ${H - padB} Z`;
+      // y-grid
+      let grid = '';
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + i * ((H - padT - padB) / 4);
+        const val = Math.round((max * (1 - i / 4)));
+        grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-width="1" stroke-dasharray="2 3"/>`;
+        grid += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-family="JetBrains Mono" font-size="10" fill="var(--text-soft)">$${val}K</text>`;
+      }
+      let xlabels = data.map((d, i) =>
+        `<text x="${xs(i)}" y="${H - padB + 18}" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="var(--text-soft)">${d.m}</text>`
+      ).join('');
+      let dots = data.map((d, i) =>
+        `<circle cx="${xs(i)}" cy="${ys(d.v)}" r="3.5" fill="var(--green)" stroke="#fff" stroke-width="1.5"/>`
+      ).join('');
+      svg.innerHTML = `
+        ${grid}
+        <path d="${area}" fill="var(--green-soft)" />
+        <path d="${path}" fill="none" stroke="var(--green)" stroke-width="2" stroke-linejoin="round"/>
+        ${dots}
+        ${xlabels}
+      `;
+    }
+
+    // Dual coverage line
+    function renderDualChart() {
+      const svg = document.getElementById('chart-dual');
+      const W = 360, H = 260, padL = 38, padR = 14, padT = 18, padB = 38;
+      const data = R.dualSourceTrend;
+      const xs = i => padL + (i / (data.length - 1)) * (W - padL - padR);
+      const ys = v => H - padB - (v / 1) * (H - padT - padB);
+      let path = `M ${xs(0)} ${ys(data[0].v)}`;
+      data.slice(1).forEach((d, i) => { path += ` L ${xs(i + 1)} ${ys(d.v)}`; });
+      let grid = '';
+      [0.25, 0.5, 0.75, 1].forEach(v => {
+        const y = ys(v);
+        grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-width="1" stroke-dasharray="2 3"/>`;
+        grid += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-family="JetBrains Mono" font-size="10" fill="var(--text-soft)">${Math.round(v * 100)}%</text>`;
+      });
+      const target = ys(0.75);
+      grid += `<line x1="${padL}" y1="${target}" x2="${W - padR}" y2="${target}" stroke="var(--amber)" stroke-width="1" stroke-dasharray="4 4"/>`;
+      grid += `<text x="${W - padR}" y="${target - 4}" text-anchor="end" font-family="JetBrains Mono" font-size="9" fill="var(--amber)">TARGET 75%</text>`;
+      const xlabels = data.map((d, i) =>
+        `<text x="${xs(i)}" y="${H - padB + 18}" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="var(--text-soft)">${d.m}</text>`
+      ).join('');
+      const dots = data.map((d, i) =>
+        `<circle cx="${xs(i)}" cy="${ys(d.v)}" r="3.5" fill="var(--teal)" stroke="#fff" stroke-width="1.5"/>`
+      ).join('');
+      svg.innerHTML = `
+        ${grid}
+        <path d="${path}" fill="none" stroke="var(--teal)" stroke-width="2" stroke-linejoin="round"/>
+        ${dots}
+        ${xlabels}
+      `;
+    }
+
+    // Exposure paired bars
+    function renderFlowChart() {
+      const svg = document.getElementById('chart-flow');
+      const W = 720, H = 260, padL = 50, padR = 18, padT = 18, padB = 38;
+      const data = R.exposureFlow;
+      const groupW = (W - padL - padR) / data.length;
+      const barW = (groupW - 8) / 2;
+      const max = Math.max(...data.flatMap(d => [d.assessed, d.actioned])) * 1.1;
+      const ys = v => H - padB - (v / max) * (H - padT - padB);
+      let grid = '';
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + i * ((H - padT - padB) / 4);
+        const val = Math.round((max * (1 - i / 4)));
+        grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-width="1" stroke-dasharray="2 3"/>`;
+        grid += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-family="JetBrains Mono" font-size="10" fill="var(--text-soft)">$${val}K</text>`;
+      }
+      let bars = '';
+      data.forEach((d, i) => {
+        const cx = padL + i * groupW + groupW / 2;
+        const x1 = cx - barW - 2;
+        const x2 = cx + 2;
+        bars += `<rect x="${x1}" y="${ys(d.assessed)}" width="${barW}" height="${H - padB - ys(d.assessed)}" fill="var(--blue)" rx="1"/>`;
+        bars += `<rect x="${x2}" y="${ys(d.actioned)}" width="${barW}" height="${H - padB - ys(d.actioned)}" fill="var(--teal)" rx="1"/>`;
+        bars += `<text x="${cx}" y="${H - padB + 18}" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="var(--text-soft)">${d.m}</text>`;
+      });
+      svg.innerHTML = grid + bars;
+    }
+
+    function renderCategoryBars() {
+      const el = document.getElementById('cat-bars');
+      el.innerHTML = R.categoryCoverage.map(c => {
+        const pct = Math.round(c.cov * 100);
+        const color = c.cov >= 0.75 ? 'var(--green)' : c.cov >= 0.5 ? 'var(--amber)' : 'var(--red)';
+        return `
+          <div style="margin-bottom:14px;">
+            <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
+              <span style="color:var(--slate);">${c.cat}</span>
+              <span class="mono" style="color:${color}; font-weight:500;">${pct}%</span>
+            </div>
+            <div style="height:6px; background:var(--bg); border-radius:3px; overflow:hidden;">
+              <div style="height:100%; width:${pct}%; background:${color}; border-radius:3px;"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderKPIs();
+      renderMarginChart();
+      renderDualChart();
+      renderFlowChart();
+      renderCategoryBars();
+    }
+
+    document.querySelectorAll('.tab').forEach(t => {
+      t.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+        t.classList.add('active');
+        activeRange = t.dataset.range;
+        renderAll();
+      });
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

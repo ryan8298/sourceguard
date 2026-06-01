@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SourceGuard — Cost Events</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M2 6 L11 2 L20 6 L20 13 C20 17.5 16 19.5 11 21 C6 19.5 2 17.5 2 13 Z' fill='%231E2A33'/%3E%3Cpath d='M7 11 L10.2 14 L15.5 8.5' stroke='%236FB7BC' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"/>
+</head>
+<body>
+  <div class="page">
+    <div class="page-head">
+      <h1 class="page-title">Cost Events</h1>
+      <div class="page-sub">Input-cost and supply events worklist — every price spike, tariff change, lead-time slip, and supplier risk that has touched the book.</div>
+    </div>
+
+    <div class="toolbar">
+      <input type="text" class="search" id="search" placeholder="Search input, commodity, supplier…" />
+      <select id="filter-status">
+        <option value="">All statuses</option>
+        <option>New</option>
+        <option>Assessed</option>
+        <option>Actioned</option>
+        <option>Closed</option>
+      </select>
+      <select id="filter-type">
+        <option value="">All event types</option>
+        <option>price spike</option>
+        <option>tariff</option>
+        <option>lead-time slip</option>
+        <option>supplier risk</option>
+      </select>
+      <div class="spacer"></div>
+      <span class="count" id="count">—</span>
+    </div>
+
+    <div class="data-table-wrap">
+      <table class="data-table" id="events-table">
+        <thead>
+          <tr>
+            <th data-sort="input">Input / commodity <span class="sort-ind"></span></th>
+            <th data-sort="eventType">Event type <span class="sort-ind"></span></th>
+            <th data-sort="magnitudeNum" class="num">Magnitude <span class="sort-ind"></span></th>
+            <th data-sort="exposure" class="num">Exposure $ <span class="sort-ind"></span></th>
+            <th data-sort="status">Status <span class="sort-ind"></span></th>
+            <th data-sort="date">Date <span class="sort-ind">↓</span></th>
+          </tr>
+        </thead>
+        <tbody id="events-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script>
+    SG.renderNav('events');
+    SG.renderActivityBar();
+
+    const D = SG_DATA;
+    let sortKey = 'date', sortDir = -1;
+    let q = '', status = '', type = '';
+
+    function commodityIcon(c) {
+      const icons = { steel: '◳', copper: '◇', resin: '◐', refrigerant: '❄', packaging: '▤', aluminum: '◰', foam: '◯' };
+      return icons[c] || '◇';
+    }
+
+    function render() {
+      let rows = D.costEvents.filter(e => {
+        if (status && e.status !== status) return false;
+        if (type && e.eventType !== type) return false;
+        if (q) {
+          const blob = (e.input + ' ' + e.commodity + ' ' + e.eventType).toLowerCase();
+          if (!blob.includes(q.toLowerCase())) return false;
+        }
+        return true;
+      });
+      rows.sort((a, b) => {
+        const av = a[sortKey], bv = b[sortKey];
+        if (av < bv) return -1 * sortDir;
+        if (av > bv) return 1 * sortDir;
+        return 0;
+      });
+      const body = document.getElementById('events-body');
+      body.innerHTML = rows.map(e => `
+        <tr data-id="${e.id}" class="${e.active ? 'row-active' : ''}">
+          <td>
+            <div class="supplier-name">
+              <span class="name" style="display:flex; align-items:center; gap:8px;">
+                <span style="color:${e.active ? 'var(--red)' : 'var(--blue)'}; font-family:var(--mono); width:18px; display:inline-block;">${commodityIcon(e.commodity)}</span>
+                ${e.input}
+                ${e.active ? '<span class="pill" style="background:var(--red); color:#fff; font-size:9px; padding:2px 6px;">LIVE</span>' : ''}
+              </span>
+              <span class="meta" style="margin-left:26px;">${e.id}</span>
+            </div>
+          </td>
+          <td><span class="muted" style="text-transform:capitalize;">${e.eventType}</span></td>
+          <td class="num" style="color:${e.magnitudeNum >= 10 ? 'var(--red)' : e.magnitudeNum >= 5 ? 'var(--amber)' : 'var(--slate)'};">${e.magnitude}</td>
+          <td class="num cell-bold">${SG.fmt.money(e.exposure)}</td>
+          <td><span class="pill ${e.status.toLowerCase()}">${e.status}</span></td>
+          <td class="num"><span class="mono">${SG.fmt.date(e.date)}</span></td>
+        </tr>
+      `).join('');
+      document.getElementById('count').textContent = `${rows.length} of ${D.costEvents.length} events`;
+
+      body.querySelectorAll('tr').forEach(tr => {
+        tr.addEventListener('click', () => {
+          const e = D.costEvents.find(x => x.id === tr.dataset.id);
+          if (e.active) {
+            window.location.href = 'index.html';
+          } else {
+            // For historical events, show a brief drill-down toast that mimics jumping into its Situation Room state.
+            SG.toast(`${e.input} — ${e.status}. ${e.eventType} ${e.magnitude}. Margin protected: ${SG.fmt.money(Math.round(e.exposure * 0.22))}.`);
+          }
+        });
+      });
+
+      // sort indicators
+      document.querySelectorAll('#events-table th').forEach(th => {
+        const ind = th.querySelector('.sort-ind');
+        if (!ind) return;
+        ind.textContent = th.dataset.sort === sortKey ? (sortDir === 1 ? '↑' : '↓') : '';
+      });
+    }
+
+    document.getElementById('search').addEventListener('input', e => { q = e.target.value; render(); });
+    document.getElementById('filter-status').addEventListener('change', e => { status = e.target.value; render(); });
+    document.getElementById('filter-type').addEventListener('change', e => { type = e.target.value; render(); });
+    document.querySelectorAll('#events-table th').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (sortKey === key) sortDir *= -1;
+        else { sortKey = key; sortDir = 1; }
+        render();
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>

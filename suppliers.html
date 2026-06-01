@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SourceGuard — Suppliers</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M2 6 L11 2 L20 6 L20 13 C20 17.5 16 19.5 11 21 C6 19.5 2 17.5 2 13 Z' fill='%231E2A33'/%3E%3Cpath d='M7 11 L10.2 14 L15.5 8.5' stroke='%236FB7BC' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"/>
+</head>
+<body>
+  <div class="page">
+    <div class="page-head">
+      <h1 class="page-title">Suppliers</h1>
+      <div class="page-sub">Registry of suppliers in scope across active categories. This is the registry the Sourcing Agent draws from.</div>
+    </div>
+
+    <div id="list-view">
+      <div class="toolbar">
+        <input type="text" class="search" id="search" placeholder="Search supplier, category, region…" />
+        <select id="filter-cat"><option value="">All categories</option></select>
+        <select id="filter-qual">
+          <option value="">All qualifications</option>
+          <option>Qualified</option>
+          <option>Needs qualification</option>
+        </select>
+        <div class="spacer"></div>
+        <span class="count" id="count">—</span>
+      </div>
+
+      <div class="data-table-wrap">
+        <table class="data-table" id="sup-table">
+          <thead>
+            <tr>
+              <th data-sort="name">Supplier <span class="sort-ind">↑</span></th>
+              <th data-sort="category">Category <span class="sort-ind"></span></th>
+              <th data-sort="region">Region <span class="sort-ind"></span></th>
+              <th data-sort="qualification">Qualification <span class="sort-ind"></span></th>
+              <th data-sort="priceIndex" class="num">Price index <span class="sort-ind"></span></th>
+              <th data-sort="leadTime" class="num">Lead time <span class="sort-ind"></span></th>
+              <th data-sort="risk">Risk <span class="sort-ind"></span></th>
+              <th>Flags</th>
+            </tr>
+          </thead>
+          <tbody id="sup-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Detail view (hidden until row click) -->
+    <div id="detail-view" class="hidden">
+      <button class="btn btn-ghost" id="back-btn" style="margin-bottom:14px;">← Back to suppliers</button>
+      <div class="detail-grid">
+        <div>
+          <div class="detail-card" style="margin-bottom:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
+              <div>
+                <h3 style="margin-bottom:4px;">Supplier</h3>
+                <div class="serif" id="d-name" style="font-size:22px; color:var(--slate); font-weight:600; letter-spacing:-0.01em;">—</div>
+                <div class="muted" id="d-cat" style="font-size:12.5px; margin-top:4px;">—</div>
+              </div>
+              <div class="tabs" style="border-bottom:none; margin:0;">
+                <button class="tab active" data-tab="overview">Overview</button>
+                <button class="tab" data-tab="alternates">Qualified alternates</button>
+                <button class="tab" data-tab="contract">Contract terms</button>
+              </div>
+            </div>
+
+            <div id="tab-overview">
+              <div class="kv-list" style="margin-top:18px;">
+                <div class="kv"><div class="k">Region</div><div class="v" id="d-region">—</div></div>
+                <div class="kv"><div class="k">Qualification</div><div class="v" id="d-qual">—</div></div>
+                <div class="kv"><div class="k">Price index (baseline=100)</div><div class="v" id="d-price">—</div></div>
+                <div class="kv"><div class="k">Lead time</div><div class="v" id="d-lead">—</div></div>
+                <div class="kv"><div class="k">Risk score</div><div class="v" id="d-risk">—</div></div>
+                <div class="kv"><div class="k">Single-source flag</div><div class="v" id="d-single">—</div></div>
+              </div>
+              <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border);">
+                <div class="k" style="font-size:10.5px; color:var(--text-soft); letter-spacing:0.04em; text-transform:uppercase; margin-bottom:6px;">Notes</div>
+                <div id="d-notes" style="font-size:13px; line-height:1.55;">—</div>
+              </div>
+            </div>
+
+            <div id="tab-alternates" class="hidden">
+              <div style="margin-top:18px;" id="alt-list"></div>
+            </div>
+
+            <div id="tab-contract" class="hidden">
+              <div class="kv-list" style="margin-top:18px;">
+                <div class="kv"><div class="k">Contract end</div><div class="v" id="d-contract">—</div></div>
+                <div class="kv"><div class="k">Payment terms</div><div class="v">Net 45</div></div>
+                <div class="kv"><div class="k">Min order qty</div><div class="v">120 t</div></div>
+                <div class="kv"><div class="k">Price reopener</div><div class="v">Quarterly</div></div>
+                <div class="kv"><div class="k">Force majeure</div><div class="v">Standard</div></div>
+                <div class="kv"><div class="k">Index linkage</div><div class="v">HRC + spread</div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="detail-card">
+            <h3>History</h3>
+            <div class="history-list" id="d-history"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="detail-card" style="margin-bottom:14px;">
+            <h3>Performance · last 12 months</h3>
+            <div class="kv-list" style="grid-template-columns:1fr; gap:12px;">
+              <div class="kv"><div class="k">On-time delivery</div><div class="v" id="d-otd">92%</div></div>
+              <div class="kv"><div class="k">Quality PPM</div><div class="v">38 ppm</div></div>
+              <div class="kv"><div class="k">Quoted vs. delivered</div><div class="v">+1.4%</div></div>
+              <div class="kv"><div class="k">Open POs</div><div class="v" id="d-pos">7</div></div>
+            </div>
+          </div>
+          <div class="detail-card">
+            <h3>Open actions</h3>
+            <div id="d-actions"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script>
+    SG.renderNav('suppliers');
+    SG.renderActivityBar();
+
+    const D = SG_DATA;
+    let sortKey = 'name', sortDir = 1;
+    let q = '', cat = '', qual = '';
+
+    // populate category filter
+    const cats = [...new Set(D.suppliers.map(s => s.category))];
+    const catSel = document.getElementById('filter-cat');
+    cats.forEach(c => {
+      const o = document.createElement('option'); o.value = c; o.textContent = c; catSel.appendChild(o);
+    });
+
+    function riskClass(r) {
+      return ({
+        'Low': 'risk-low', 'Low-Med': 'risk-lowmed', 'Med': 'risk-med',
+        'Med-High': 'risk-medhigh', 'High': 'risk-high'
+      })[r] || 'risk-low';
+    }
+
+    function render() {
+      let rows = D.suppliers.filter(s => {
+        if (cat && s.category !== cat) return false;
+        if (qual && s.qualification !== qual) return false;
+        if (q) {
+          const blob = (s.name + ' ' + s.category + ' ' + s.region).toLowerCase();
+          if (!blob.includes(q.toLowerCase())) return false;
+        }
+        return true;
+      });
+      rows.sort((a, b) => {
+        const av = a[sortKey], bv = b[sortKey];
+        if (av < bv) return -1 * sortDir;
+        if (av > bv) return 1 * sortDir;
+        return 0;
+      });
+      const body = document.getElementById('sup-body');
+      body.innerHTML = rows.map(s => {
+        const idx = s.priceIndex;
+        const idxColor = idx >= 115 ? 'var(--red)' : idx >= 105 ? 'var(--amber)' : 'var(--green)';
+        return `
+        <tr data-id="${s.id}">
+          <td><span class="cell-bold">${s.name}</span></td>
+          <td><span class="muted">${s.category}</span></td>
+          <td><span class="muted">${s.region}</span></td>
+          <td><span class="pill ${s.qualification === 'Qualified' ? 'qualified' : 'needs-qual'}">${s.qualification}</span></td>
+          <td class="num" style="color:${idxColor}; font-weight:500;">${idx}</td>
+          <td class="num">${s.leadTime} wk</td>
+          <td><span class="pill ${riskClass(s.risk)}">${s.risk}</span></td>
+          <td>${s.singleSource ? '<span class="pill flag">Single-source</span>' : '<span class="muted mono" style="font-size:10.5px;">—</span>'}</td>
+        </tr>
+      `}).join('');
+      document.getElementById('count').textContent = `${rows.length} of ${D.suppliers.length} suppliers`;
+      body.querySelectorAll('tr').forEach(tr => {
+        tr.addEventListener('click', () => openDetail(tr.dataset.id));
+      });
+      document.querySelectorAll('#sup-table th').forEach(th => {
+        const ind = th.querySelector('.sort-ind'); if (!ind) return;
+        ind.textContent = th.dataset.sort === sortKey ? (sortDir === 1 ? '↑' : '↓') : '';
+      });
+    }
+
+    document.getElementById('search').addEventListener('input', e => { q = e.target.value; render(); });
+    document.getElementById('filter-cat').addEventListener('change', e => { cat = e.target.value; render(); });
+    document.getElementById('filter-qual').addEventListener('change', e => { qual = e.target.value; render(); });
+    document.querySelectorAll('#sup-table th').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = 1; }
+        render();
+      });
+    });
+
+    function openDetail(id) {
+      const s = D.suppliers.find(x => x.id === id);
+      document.getElementById('list-view').classList.add('hidden');
+      document.getElementById('detail-view').classList.remove('hidden');
+      document.getElementById('d-name').textContent = s.name;
+      document.getElementById('d-cat').textContent = s.category + ' · ' + s.region;
+      document.getElementById('d-region').textContent = s.region;
+      document.getElementById('d-qual').textContent = s.qualification;
+      document.getElementById('d-price').textContent = s.priceIndex + ' (' + (s.priceIndex - 100 >= 0 ? '+' : '') + (s.priceIndex - 100) + ' vs base)';
+      document.getElementById('d-lead').textContent = s.leadTime + ' weeks';
+      document.getElementById('d-risk').textContent = s.risk;
+      document.getElementById('d-single').textContent = s.singleSource ? 'Yes — flagged' : 'No';
+      document.getElementById('d-notes').textContent = s.notes || 'No notes recorded for this supplier.';
+      document.getElementById('d-contract').textContent = s.contractEnd === '—' ? 'Spot / no contract' : SG.fmt.date(s.contractEnd);
+
+      // History
+      const histList = document.getElementById('d-history');
+      const h = s.history.length ? s.history : [{ date: '—', msg: 'No history recorded yet for this supplier.', val: '' }];
+      histList.innerHTML = h.map(x => `
+        <div class="history-item">
+          <span class="h-date">${x.date === '—' ? '' : SG.fmt.date(x.date)}</span>
+          <span class="h-msg">${x.msg}</span>
+          <span class="h-val">${x.val}</span>
+        </div>
+      `).join('');
+
+      // Alternates — other suppliers in same category
+      const alts = D.suppliers.filter(x => x.category === s.category && x.id !== s.id);
+      document.getElementById('alt-list').innerHTML = alts.length ? `
+        <table class="data-table">
+          <thead><tr><th>Supplier</th><th>Region</th><th>Qualification</th><th class="num">Price idx</th><th class="num">Lead</th><th>Risk</th></tr></thead>
+          <tbody>
+            ${alts.map(a => `
+              <tr data-id="${a.id}" style="cursor:pointer;">
+                <td><span class="cell-bold">${a.name}</span></td>
+                <td><span class="muted">${a.region}</span></td>
+                <td><span class="pill ${a.qualification === 'Qualified' ? 'qualified' : 'needs-qual'}">${a.qualification}</span></td>
+                <td class="num">${a.priceIndex}</td>
+                <td class="num">${a.leadTime} wk</td>
+                <td><span class="pill ${riskClass(a.risk)}">${a.risk}</span></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : '<div class="muted" style="font-size:12.5px;">No qualified alternates in this category yet.</div>';
+
+      // Wire alt rows
+      document.querySelectorAll('#alt-list tr[data-id]').forEach(tr => {
+        tr.addEventListener('click', () => openDetail(tr.dataset.id));
+      });
+
+      // Actions
+      document.getElementById('d-actions').innerHTML = s.id === 's-mill-a' ? `
+        <div style="font-size:12.5px; line-height:1.7;">
+          <div>• Negotiate +18% increase down with Mill B quote as anchor — <span class="muted">drafted</span></div>
+          <div>• Issue PO-26-0419 (420 t at base + 18%) — <span class="muted">staged</span></div>
+        </div>` : s.id === 's-mill-b' ? `
+        <div style="font-size:12.5px; line-height:1.7;">
+          <div>• Issue PO-26-0418 (980 t at +9%) — <span class="muted">staged · awaiting human approval</span></div>
+          <div>• Confirm Q3 capacity reservation — <span class="muted">pending</span></div>
+        </div>` : `
+        <div class="muted" style="font-size:12.5px;">No open actions.</div>
+      `;
+
+      // Reset tabs
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelector('[data-tab="overview"]').classList.add('active');
+      document.getElementById('tab-overview').classList.remove('hidden');
+      document.getElementById('tab-alternates').classList.add('hidden');
+      document.getElementById('tab-contract').classList.add('hidden');
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    document.getElementById('back-btn').addEventListener('click', () => {
+      document.getElementById('detail-view').classList.add('hidden');
+      document.getElementById('list-view').classList.remove('hidden');
+    });
+
+    document.querySelectorAll('.tab').forEach(t => {
+      t.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+        t.classList.add('active');
+        const which = t.dataset.tab;
+        ['overview', 'alternates', 'contract'].forEach(k => {
+          document.getElementById('tab-' + k).classList.toggle('hidden', k !== which);
+        });
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>

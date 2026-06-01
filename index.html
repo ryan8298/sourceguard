@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SourceGuard — Situation Room</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M2 6 L11 2 L20 6 L20 13 C20 17.5 16 19.5 11 21 C6 19.5 2 17.5 2 13 Z' fill='%231E2A33'/%3E%3Cpath d='M7 11 L10.2 14 L15.5 8.5' stroke='%236FB7BC' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"/>
+</head>
+<body>
+  <!-- Event banner -->
+  <div class="event-banner" role="alert">
+    <span class="pulse" aria-hidden="true"></span>
+    <span class="label">INPUT&nbsp;COST&nbsp;EVENT</span>
+    <span class="headline">Cold-rolled steel +18% &nbsp;·&nbsp; Supplier lead time +3 weeks &nbsp;·&nbsp; effective immediately</span>
+    <span class="tally">
+      <span class="tally-label">EXPOSURE&nbsp;ACROSS&nbsp;OPEN&nbsp;ORDERS</span>
+      <span class="tally-value" id="exposure-tally">$0.00M</span>
+    </span>
+    <button class="replay-btn" id="replay-btn">↻ Re-run / replay</button>
+  </div>
+
+  <!-- Situation Room layout -->
+  <div class="sit-room">
+
+    <!-- EXPOSURE PANEL -->
+    <aside class="panel" id="exposure-panel">
+      <div class="panel-head">
+        <span class="panel-title">Exposure</span>
+        <span class="mono" style="font-size:10.5px; color:var(--text-soft);">90-DAY HORIZON</span>
+      </div>
+      <div class="panel-body">
+        <div class="exposure-input">Cold-rolled steel, A36</div>
+        <div class="exposure-sub">Open orders &amp; 90-day forecast · committed input by week</div>
+
+        <div class="timeline-label">
+          <span>COMMITTED VOLUME (t / week)</span>
+          <span id="exp-window-label">AT-RISK W25–W30</span>
+        </div>
+        <div class="timeline" id="timeline">
+          <div class="timeline-bars" id="timeline-bars"></div>
+          <div class="timeline-shade" id="timeline-shade">
+            <span class="timeline-shade-label">+3 WK LEAD SLIP</span>
+          </div>
+        </div>
+        <div class="timeline-axis" id="timeline-axis"></div>
+
+        <div class="exposure-stats">
+          <div class="stat">
+            <div class="stat-label">Affected SKUs</div>
+            <div class="stat-value" id="stat-skus">14</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">At-risk orders</div>
+            <div class="stat-value" id="stat-orders">22</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Margin at risk</div>
+            <div class="stat-value danger" id="stat-margin">$1.90M</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Committed input</div>
+            <div class="stat-value" id="stat-input">1,460 t</div>
+          </div>
+        </div>
+
+        <div class="affected-list">
+          <h4>Top affected SKUs</h4>
+          <div id="sku-list"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER: Sourcing board -->
+    <section class="panel" id="board-panel">
+      <div class="panel-head">
+        <span class="panel-title">Alternatives &amp; Scenarios</span>
+        <span class="mono" style="font-size:10.5px; color:var(--text-soft);" id="board-meta">3 candidates · 4 scenarios modeled</span>
+      </div>
+
+      <div class="board-intro">
+        <span class="badge">SOURCING</span>
+        Pulled 3 qualified + unqualified candidates from the registry; capacity-checked Mill B at 1,400 t/mo.
+      </div>
+
+      <div class="board-section-title">Supplier candidates</div>
+      <table class="supplier-table">
+        <thead>
+          <tr>
+            <th>Supplier</th>
+            <th class="num">Price Δ</th>
+            <th class="num">Lead time</th>
+            <th>Qualification</th>
+            <th>Risk</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <div class="supplier-name">
+                <span class="name">Domestic Mill A</span>
+                <span class="meta">Incumbent · US — Midwest</span>
+              </div>
+            </td>
+            <td class="num delta-up">base +18%</td>
+            <td class="num">6 wk</td>
+            <td><span class="pill qualified">Qualified</span></td>
+            <td><span class="pill risk-lowmed">Low-Med</span></td>
+          </tr>
+          <tr style="background: var(--teal-soft);">
+            <td>
+              <div class="supplier-name">
+                <span class="name">Mill B, Midwest</span>
+                <span class="meta">Alternate · US — Midwest</span>
+              </div>
+            </td>
+            <td class="num delta-up">+9%</td>
+            <td class="num">5 wk</td>
+            <td><span class="pill qualified">Qualified</span></td>
+            <td><span class="pill risk-low">Low</span></td>
+          </tr>
+          <tr>
+            <td>
+              <div class="supplier-name">
+                <span class="name">Pacific Steel Trading</span>
+                <span class="meta">Import · APAC · landed w/ tariff</span>
+              </div>
+            </td>
+            <td class="num delta-up">+4% landed</td>
+            <td class="num">8 wk</td>
+            <td><span class="pill needs-qual">Needs qualification</span></td>
+            <td><span class="pill risk-medhigh">Med-High</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="board-section-title" style="padding-top:18px;">Recommended scenario</div>
+      <div class="scenario-callout" id="callout">
+        <div class="scn-label">SCENARIO AGENT · DUAL-SOURCE</div>
+        <div class="scn-title">Dual-source <span class="mono" id="cl-split">70% Mill B / 30% Incumbent</span></div>
+        <div class="scn-summary">
+          Protects <b id="cl-margin">$410K</b> margin against the +18% price &amp; +3 wk lead slip, with <b style="color:var(--slate);">+4 days</b> avg lead time and <b style="color:var(--slate);">no stockout</b>. Mill B's confirmed 1,400 t/mo capacity covers the pull-forward; the incumbent retains qualifying volume to keep the contract in good standing.
+        </div>
+        <div class="scn-actions">
+          <button class="btn btn-primary" id="approve-btn">Approve plan</button>
+          <button class="btn btn-secondary" id="adjust-btn">Adjust split</button>
+          <button class="btn btn-ghost" id="view-pos-btn">View staged POs</button>
+        </div>
+      </div>
+
+      <div class="scenarios-row" id="scenarios-row">
+        <div class="scenario-card" data-scn="stay">
+          <div class="sc-name">Stay · 100% A</div>
+          <div class="sc-margin" style="color:var(--red);">-$1.90M</div>
+          <div class="sc-meta">+3 wk lead · no qual risk</div>
+        </div>
+        <div class="scenario-card" data-scn="switch">
+          <div class="sc-name">Switch · 100% B</div>
+          <div class="sc-margin" style="color:var(--amber);">-$1.49M</div>
+          <div class="sc-meta">+0 d lead · capacity risk</div>
+        </div>
+        <div class="scenario-card recommended" data-scn="dual">
+          <div class="sc-name">Dual · 70 B / 30 A</div>
+          <div class="sc-margin" id="dual-margin">-$1.49M</div>
+          <div class="sc-meta" id="dual-meta">+4 d lead · no stockout · <b style="color:var(--green);">$410K protected</b></div>
+        </div>
+      </div>
+
+      <!-- Final value banner -->
+      <div class="value-banner" id="value-banner">
+        <div class="vb-icon">✓</div>
+        <div class="vb-text">
+          Exposure assessed, alternatives sourced, scenarios modeled, and POs staged in <b style="color:var(--slate);">8 minutes</b>. Margin protected: <b id="vb-margin">$410K</b>. Stockout risk: <b style="color:var(--slate);">low</b>.
+        </div>
+      </div>
+    </section>
+
+    <!-- AGENT RAIL -->
+    <aside class="agent-rail">
+      <div class="rail-head">
+        <span class="rail-title">Agent Team</span>
+        <span class="rail-status"><span class="live-dot" style="background: var(--teal);"></span><span id="rail-status-text">3 / 5 working</span></span>
+      </div>
+      <div class="agents-list" id="agents-list"></div>
+      <div class="rail-prompt">
+        <form class="rail-prompt-inner" id="prompt-form">
+          <input type="text" id="prompt-input" placeholder="Direct an agent — e.g. 'find a third qualified mill'" />
+          <button type="submit">Send</button>
+        </form>
+      </div>
+    </aside>
+  </div>
+
+  <!-- APPROVAL MODAL -->
+  <div class="modal-backdrop" id="approval-modal">
+    <div class="modal approval-modal">
+      <div class="modal-head">
+        <div class="modal-title">Approve dual-source plan</div>
+        <button class="modal-close" id="approval-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="approval-summary">Split the 1,400&nbsp;t/mo pull-forward between Mill B and the incumbent.</div>
+        <div class="approval-sub">Moving the slider updates protected margin, avg lead time, and stockout risk in real time.</div>
+
+        <div class="split-display">
+          <div class="split-side b">
+            <div class="ss-label">Alternate (recommended)</div>
+            <div class="ss-name">Mill B, Midwest</div>
+            <div class="ss-pct" id="sp-b">70%</div>
+          </div>
+          <div class="split-side a">
+            <div class="ss-label">Incumbent</div>
+            <div class="ss-name">Domestic Mill A</div>
+            <div class="ss-pct" id="sp-a">30%</div>
+          </div>
+        </div>
+
+        <div class="slider-wrap">
+          <label>
+            <span>SPLIT · MILL B SHARE</span>
+            <span id="slider-val" class="mono" style="color:var(--teal); font-weight:600;">70%</span>
+          </label>
+          <input type="range" id="split-slider" min="0" max="100" value="70" style="--val:70%;" />
+        </div>
+
+        <div class="approval-stats">
+          <div class="stat" style="border-top:none; padding-top:0;">
+            <div class="stat-label">Protected margin</div>
+            <div class="stat-value positive" id="approval-margin">$410K</div>
+          </div>
+          <div class="stat" style="border-top:none; padding-top:0;">
+            <div class="stat-label">Avg lead time Δ</div>
+            <div class="stat-value" id="approval-lead">+4 d</div>
+          </div>
+          <div class="stat" style="border-top:none; padding-top:0;">
+            <div class="stat-label">Stockout risk</div>
+            <div class="stat-value" id="approval-risk" style="color:var(--green);">Low</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" id="approval-reject">Reject</button>
+        <button class="btn btn-secondary" id="approval-adjust">Adjust split</button>
+        <button class="btn btn-primary" id="approval-approve">Approve plan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script src="situation.js"></script>
+</body>
+</html>
