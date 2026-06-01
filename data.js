@@ -157,11 +157,11 @@ import_qual_lead    = 6 wk`,
         'Recommended: dual-source — protects $410K, +4d avg lead'
       ],
       handoff: 'PO Orchestration',
-      math: `stay (100% Mill A)     -> margin: -$1.90M  · lead +3 wk
-switch (100% Mill B)   -> margin: -$1.49M  · lead +0d  · capacity risk
-dual (70% B / 30% A)   -> margin: -$1.49M  · lead +4d  · no stockout
-import-blend (test)    -> margin: -$1.40M  · lead +21d · qual gating
-selected               = dual 70/30
+      math: `stay (100% Mill A)     -> margin impact: -$1.90M  · lead +3 wk · baseline
+switch (100% Mill B)   -> margin impact: -$0.95M  · lead +0 d  · capacity overflow
+dual (70% B / 30% A)   -> margin impact: -$1.49M  · lead +4 d  · no stockout
+import-blend (test)    -> margin impact: -$1.40M  · lead +21 d · qual gating
+selected               = dual 70/30  (capacity-safe vs switch; $410K vs stay)
 protected_vs_stay      = $410K`,
       confidence: 0.86
     },

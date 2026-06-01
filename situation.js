@@ -95,6 +95,16 @@
       : (doneCount === agentState.length ? 'All agents complete' : `${doneCount} / ${agentState.length} complete`);
   }
 
+  function progressLine(id) {
+    return ({
+      demand:   'Reading open orders & forecast horizon…',
+      market:   'Pulling tariff schedule + commodity ticks…',
+      sourcing: 'Querying supplier registry…',
+      scenario: 'Modeling stay vs. switch vs. dual…',
+      po:       'Drafting POs and approval request…'
+    })[id] || 'Working…';
+  }
+
   function stateLabel(s) {
     return s === 'working' ? 'Working' : s === 'done' ? 'Done' : s === 'handoff' ? 'Handoff' : 'Queued';
   }
@@ -128,18 +138,23 @@
       // start agent i
       const ag = agentState[i];
       ag.state = 'working';
-      ag.displayLog = [ag.logs[0]];
+      // While working, show a progress-sounding line first; flip to the real log mid-tick.
+      ag.displayLog = [progressLine(ag.id)];
       renderAgents();
 
       // exposure tally tick during this agent's work
       const target = run.exposureTarget * exposureSteps[i];
       tickExposure(target, 1500);
 
-      // mid-step second log
+      // mid-step: surface the first real log line
+      setTimeout(() => {
+        ag.displayLog = [ag.logs[0]];
+        renderAgents();
+      }, 900);
       setTimeout(() => {
         if (ag.logs[1]) ag.displayLog = [ag.logs[0], ag.logs[1]];
         renderAgents();
-      }, 1100);
+      }, 1700);
 
       i++;
       // pause for human approval before PO Orchestration completes its final log?
@@ -153,15 +168,19 @@
           // PO Orchestration begins
           const po = agentState[4];
           po.state = 'working';
-          po.displayLog = [po.logs[0]];
+          po.displayLog = [progressLine(po.id)];
           renderAgents();
           tickExposure(run.exposureTarget, 1400);
+          setTimeout(() => {
+            po.displayLog = [po.logs[0]];
+            renderAgents();
+          }, 900);
           // pause for human
           setTimeout(() => {
             po.displayLog = [po.logs[0], 'Awaiting human approval on dual-source split…'];
             renderAgents();
             openApproval();
-          }, 1400);
+          }, 1700);
         }, 2400);
       } else {
         runTimer = setTimeout(advance, 2400);
