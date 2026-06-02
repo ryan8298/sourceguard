@@ -240,7 +240,12 @@
     // 100% Mill B → +0 d; 100% Mill A → +13 d (Mill A's slipped 6 wk vs Mill B's 5 wk
     // plus the +3 wk slip, blended across the pull-forward window).
     const leadDelta = Math.round(((100 - bPct) / 100) * 13.3);
-    return { protectedM, risk, riskColor, leadDelta, blended };
+    // Total $ commit at this split. 1,400 t total · unit prices implied from PO values
+    // (Mill B $2,357/t · Mill A $2,810/t). At 70/30 the math lands at $3.49M as drafted.
+    const totalT = 1400;
+    const unitB = 2357, unitA = 2810;
+    const totalCommit = (bPct / 100) * totalT * unitB + ((100 - bPct) / 100) * totalT * unitA;
+    return { protectedM, risk, riskColor, leadDelta, blended, totalCommit };
   }
 
   function updateSplitUI(bPct) {
@@ -248,11 +253,51 @@
     spA.textContent = (100 - bPct) + '%';
     sliderVal.textContent = bPct + '%';
     slider.style.setProperty('--val', bPct + '%');
-    const { protectedM, risk, riskColor, leadDelta } = computeFromSplit(bPct);
+    const { protectedM, risk, riskColor, leadDelta, totalCommit } = computeFromSplit(bPct);
     approvalMargin.textContent = '$' + Math.round(protectedM / 1000) + 'K';
     approvalLead.textContent = (leadDelta >= 0 ? '+' : '') + leadDelta + ' d';
     approvalRisk.textContent = risk;
     approvalRisk.style.color = riskColor;
+    updateAuthorityUI(totalCommit, protectedM);
+  }
+
+  // ----- Spend authority strip + callout (live tier change) -----
+  function updateAuthorityUI(totalCommit, protectedM) {
+    const tier = D.tierFor(totalCommit);
+    document.getElementById('auth-commit').textContent = SG.fmt.money(totalCommit);
+    // Repaint strip
+    const strip = document.getElementById('auth-strip');
+    const tierOrder = ['agent', 'buyer', 'manager', 'cfo'];
+    const curIdx = tierOrder.indexOf(tier.id);
+    strip.querySelectorAll('.tier-segment').forEach(seg => {
+      seg.classList.remove('cleared', 'current', 'over');
+      const idx = tierOrder.indexOf(seg.dataset.tier);
+      if (idx < curIdx) seg.classList.add('cleared');
+      else if (idx === curIdx) seg.classList.add('current');
+      else seg.classList.add('cleared'); // higher tiers also "cleared" visually (open path)
+    });
+    // Callout copy + button label change based on tier
+    const callout = document.getElementById('auth-callout');
+    const text = document.getElementById('auth-text');
+    const approveBtn = document.getElementById('approval-approve');
+    callout.classList.remove('cfo', 'ok');
+    if (tier.id === 'cfo') {
+      callout.classList.add('cfo');
+      text.innerHTML = `At this split the plan is <b>${SG.fmt.money(totalCommit)}</b> — exceeds the Procurement Manager auto-approve limit of <b>$250K</b>. <b>CFO approval required</b> before agents release the POs.`;
+      approveBtn.textContent = 'Approve & route to CFO';
+    } else if (tier.id === 'manager') {
+      callout.classList.add('ok');
+      text.innerHTML = `At this split the plan is <b>${SG.fmt.money(totalCommit)}</b> — within the Procurement Manager auto-approve band ($50K–$250K). <b>${tier.actor}</b> owns the decision.`;
+      approveBtn.textContent = 'Approve as Mgr · release POs';
+    } else if (tier.id === 'buyer') {
+      callout.classList.add('ok');
+      text.innerHTML = `At this split the plan is <b>${SG.fmt.money(totalCommit)}</b> — within the Buyer auto-approve band (≤ $50K). <b>${tier.actor}</b> owns the decision.`;
+      approveBtn.textContent = 'Approve as Buyer · release POs';
+    } else {
+      callout.classList.add('ok');
+      text.innerHTML = `At this split the plan is <b>${SG.fmt.money(totalCommit)}</b> — agents may stage drafts but not commit. <b>Buyer review</b> required.`;
+      approveBtn.textContent = 'Stage & request review';
+    }
   }
 
   slider.addEventListener('input', (e) => {
@@ -357,6 +402,186 @@
         text: `<b>${target.name}</b> · directed by user: "${text}" — result added to feed.`
       });
     }, 1600);
+  });
+
+  // ---------- PO panel render ----------
+  function stateClass(s) { return s.toLowerCase().replace(/\s+/g, '-'); }
+
+  function renderPOPanel() {
+    const list = document.getElementById('po-list');
+    list.innerHTML = D.purchaseOrders.map(po => `
+      <div class="po-row" data-po="${po.id}">
+        <span class="po-id">${po.id}</span>
+        <span class="po-supplier">
+          <div class="sup-name">${po.supplier}</div>
+          <div class="sup-notes">${po.notes}</div>
+        </span>
+        <span class="po-value">${SG.fmt.money(po.value)}</span>
+        <span class="po-qty">${po.qty}</span>
+        <span class="po-state"><span class="state-pill ${stateClass(po.state)}"><span class="dot"></span>${po.state.toUpperCase()}</span></span>
+        <span class="po-action">›</span>
+      </div>
+    `).join('');
+    list.querySelectorAll('.po-row').forEach(row => {
+      row.addEventListener('click', () => openPODetail(row.dataset.po));
+    });
+  }
+
+  // ---------- PO detail modal ----------
+  function openPODetail(poId) {
+    const po = D.purchaseOrders.find(p => p.id === poId);
+    if (!po) return;
+    let modal = document.getElementById('po-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.className = 'modal-backdrop';
+      modal.id = 'po-modal';
+      modal.innerHTML = `
+        <div class="modal" style="max-width: 640px;">
+          <div class="modal-head">
+            <div class="modal-title" id="po-title">PO</div>
+            <button class="modal-close" aria-label="Close">×</button>
+          </div>
+          <div class="modal-body" id="po-body"></div>
+          <div class="modal-foot" id="po-foot"></div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      const close = () => modal.classList.remove('open');
+      modal.querySelector('.modal-close').addEventListener('click', close);
+      modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    }
+    const steps = ['Drafted', 'Sent', 'Acknowledged', 'Confirmed'];
+    const stateIdx = steps.indexOf(po.state);
+    const isException = stateIdx === -1; // Back-ordered or Declined
+    const trackHTML = steps.map((s, i) => {
+      let cls = '';
+      if (isException) {
+        // For exception POs, mark first 2 (Drafted, Sent) as done, then "exception" at Acknowledged step (where it broke)
+        if (i <= 1) cls = 'done';
+        else if (i === 2) cls = 'exception';
+      } else {
+        if (i < stateIdx) cls = 'done';
+        else if (i === stateIdx) cls = 'current';
+      }
+      return `<div class="lifecycle-step ${cls}"><div class="ls-label">${s}</div></div>`;
+    }).join('');
+
+    const tier = D.tierFor(po.value);
+    document.getElementById('po-title').textContent = `${po.id} · ${po.supplier}`;
+    document.getElementById('po-body').innerHTML = `
+      <div class="reason-section">
+        <div class="reason-label">Status</div>
+        <div style="display:flex; gap:10px; align-items:center; margin-top:6px;">
+          <span class="state-pill ${stateClass(po.state)}"><span class="dot"></span>${po.state.toUpperCase()}</span>
+          <span class="mono" style="font-size:11px; color:var(--text-soft);">drafted ${po.drafted} · event ${po.eventId}</span>
+        </div>
+      </div>
+      <div class="reason-section">
+        <div class="reason-label">Lifecycle</div>
+        <div class="lifecycle-track">${trackHTML}</div>
+        ${isException ? `<div class="esc-rec"><div class="esc-rec-label">SUPPLIER FLAG · ${po.state.toUpperCase()}</div>${po.notes}</div>` : ''}
+      </div>
+      <div class="reason-section">
+        <div class="reason-label">Commit</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; margin-top:6px;">
+          <div><div class="stat-label">Qty</div><div class="mono" style="color:var(--slate); font-weight:600;">${po.qty}</div></div>
+          <div><div class="stat-label">Value</div><div class="mono" style="color:var(--slate); font-weight:600;">${SG.fmt.moneyFull(po.value)}</div></div>
+          <div><div class="stat-label">Lead time</div><div class="mono" style="color:var(--slate); font-weight:600;">${po.leadTime}</div></div>
+        </div>
+      </div>
+      <div class="reason-section">
+        <div class="reason-label">Authority</div>
+        <div style="margin-top:6px; font-size:13px; color:var(--text);">
+          Released under <b style="color:var(--slate);">${tier.actor}</b> authority · ${tier.note}
+        </div>
+      </div>
+    `;
+    const foot = document.getElementById('po-foot');
+    if (po.state === 'Back-ordered') {
+      foot.innerHTML = `
+        <button class="btn btn-ghost" id="po-close">Close</button>
+        <button class="btn btn-secondary" id="po-accept-partial">Accept partial (2,800 lb)</button>
+        <button class="btn btn-primary" id="po-surface-alt">Surface alternate → Sourcing</button>
+      `;
+      foot.querySelector('#po-surface-alt').addEventListener('click', () => {
+        modal.classList.remove('open');
+        SG.toast('Sourcing Agent re-pulled. Candidate: Polar Refrigerants Co. (qual lead 3 wk).');
+        SG.pushActivity({
+          ts: 'Just now', ag: '⎓',
+          text: `<b>Sourcing Agent</b> · ${po.id} back-ordered → surfaced alternate <b>Polar Refrigerants Co.</b> (needs qualification, ~3 wk).`
+        });
+      });
+      foot.querySelector('#po-accept-partial').addEventListener('click', () => {
+        modal.classList.remove('open');
+        SG.toast('Partial allocation accepted. PO-26-0411 amended to 2,800 lb / 5 wk.');
+      });
+      foot.querySelector('#po-close').addEventListener('click', () => modal.classList.remove('open'));
+    } else if (po.state === 'Declined') {
+      foot.innerHTML = `
+        <button class="btn btn-ghost" id="po-close">Close</button>
+        <button class="btn btn-secondary" id="po-rfq">Re-issue RFQ</button>
+        <button class="btn btn-primary" id="po-escalate">Escalate to CFO</button>
+      `;
+      foot.querySelector('#po-rfq').addEventListener('click', () => { modal.classList.remove('open'); SG.toast('RFQ re-issued to CoolChem with revised tariff terms.'); });
+      foot.querySelector('#po-escalate').addEventListener('click', () => { modal.classList.remove('open'); SG.toast('Escalation routed to CFO · M. Tanaka.'); });
+      foot.querySelector('#po-close').addEventListener('click', () => modal.classList.remove('open'));
+    } else {
+      foot.innerHTML = `
+        <button class="btn btn-ghost" id="po-close">Close</button>
+        <button class="btn btn-secondary" id="po-resend">Resend to supplier portal</button>
+      `;
+      foot.querySelector('#po-resend').addEventListener('click', () => { modal.classList.remove('open'); SG.toast(`${po.id} re-pushed to supplier portal.`); });
+      foot.querySelector('#po-close').addEventListener('click', () => modal.classList.remove('open'));
+    }
+    modal.classList.add('open');
+  }
+
+  renderPOPanel();
+
+  // ---------- Automation rules wiring ----------
+  function fmtMoneyShort(v) {
+    if (v >= 1_000_000) return '$' + (v/1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
+    return '$' + Math.round(v/1000) + 'K';
+  }
+  function setRuleFill(slider) {
+    const min = parseFloat(slider.min);
+    const max = parseFloat(slider.max);
+    const v = parseFloat(slider.value);
+    const pct = ((v - min) / (max - min)) * 100;
+    slider.style.setProperty('--val', pct + '%');
+  }
+  function bindRule(id, key, isMoney, isConf) {
+    const slider = document.getElementById(id);
+    const valEl = document.getElementById('rv-' + id.slice(2));
+    setRuleFill(slider);
+    slider.addEventListener('input', e => {
+      const v = isConf ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
+      D.automationRules[key] = v;
+      valEl.textContent = isConf ? v.toFixed(2) : fmtMoneyShort(v);
+      setRuleFill(slider);
+      flagRulesDirty();
+    });
+  }
+  function flagRulesDirty() {
+    const el = document.getElementById('rules-saved');
+    el.textContent = 'Updated · applies to next run';
+    el.style.color = 'var(--amber)';
+    clearTimeout(window._rulesT);
+    window._rulesT = setTimeout(() => {
+      el.textContent = 'Saved · applies to next run';
+      el.style.color = '';
+    }, 1600);
+  }
+  bindRule('r-auto',        'autoStageLimit',      true, false);
+  bindRule('r-review',      'buyerReviewLimit',    true, false);
+  bindRule('r-conf-auto',   'minConfidenceAuto',   false, true);
+  bindRule('r-conf-review', 'minConfidenceReview', false, true);
+  document.getElementById('r-qualified').addEventListener('change', e => {
+    D.automationRules.requireQualified = e.target.checked; flagRulesDirty();
+  });
+  document.getElementById('r-single').addEventListener('change', e => {
+    D.automationRules.holdSingleSource = e.target.checked; flagRulesDirty();
   });
 
   // ---------- Kick off the run on load ----------

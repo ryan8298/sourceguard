@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SourceGuard — Audit Log</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M2 6 L11 2 L20 6 L20 13 C20 17.5 16 19.5 11 21 C6 19.5 2 17.5 2 13 Z' fill='%231E2A33'/%3E%3Cpath d='M7 11 L10.2 14 L15.5 8.5' stroke='%236FB7BC' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"/>
+</head>
+<body>
+  <div class="page">
+    <div class="page-head">
+      <h1 class="page-title">Audit Log</h1>
+      <div class="page-sub">Every agent assessment, sourcing recommendation, scenario, PO action, and human approval. Each row records the actor, action, confidence (where applicable), and the spend authority under which it was taken — exportable for compliance.</div>
+    </div>
+
+    <div class="toolbar">
+      <input type="text" class="search" id="search" placeholder="Search actor, action, detail…" />
+      <select id="filter-actor">
+        <option value="">All actors</option>
+      </select>
+      <select id="filter-action">
+        <option value="">All action types</option>
+      </select>
+      <select id="filter-event">
+        <option value="">All events</option>
+      </select>
+      <div class="spacer"></div>
+      <span class="count" id="count">—</span>
+      <button class="btn btn-secondary" id="export-btn" style="height:30px; padding:0 14px; font-size:11.5px;">↓ Export CSV</button>
+    </div>
+
+    <div id="filter-chip-wrap" style="margin: 0 0 12px 0;"></div>
+
+    <div class="data-table-wrap">
+      <table class="data-table audit-table" id="audit-table">
+        <thead>
+          <tr>
+            <th style="width:155px;">Timestamp</th>
+            <th>Actor</th>
+            <th>Action</th>
+            <th>Detail</th>
+            <th>Event</th>
+            <th class="num" style="width:70px;">Conf.</th>
+            <th style="width:140px;">Authority</th>
+          </tr>
+        </thead>
+        <tbody id="audit-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (function () {
+    SG.renderNav('audit');
+    SG.renderActivityBar();
+
+    const D = SG_DATA;
+    const rows = D.auditLog.slice().sort((a, b) => b.ts.localeCompare(a.ts));
+
+    // ---- populate filter dropdowns ----
+    const actors = [...new Set(rows.map(r => r.actor))].sort();
+    const actions = [...new Set(rows.map(r => r.action))].sort();
+    const events = [...new Set(rows.map(r => r.eventId))].sort();
+    const fActor = document.getElementById('filter-actor');
+    const fAction = document.getElementById('filter-action');
+    const fEvent = document.getElementById('filter-event');
+    actors.forEach(a => fActor.insertAdjacentHTML('beforeend', `<option>${a}</option>`));
+    actions.forEach(a => fAction.insertAdjacentHTML('beforeend', `<option>${a}</option>`));
+    events.forEach(e => fEvent.insertAdjacentHTML('beforeend', `<option>${e}</option>`));
+
+    // ---- support deep-link via ?event=evt-XXXX ----
+    const urlEvent = new URLSearchParams(location.search).get('event');
+    if (urlEvent) fEvent.value = urlEvent;
+
+    function authPillClass(auth) {
+      const a = auth.toLowerCase();
+      if (a.includes('read-only')) return 'readonly';
+      if (a.includes('stage')) return 'stage';
+      if (a.includes('auto')) return 'auto';
+      if (a.includes('manager') || a === 'mgr') return 'manager';
+      if (a.includes('cfo required')) return 'cfo-req';
+      if (a.includes('cfo')) return 'cfo';
+      if (a.includes('supplier')) return 'supplier';
+      if (a.includes('buyer')) return 'auto';
+      return 'readonly';
+    }
+
+    function applyFilters() {
+      const q = document.getElementById('search').value.toLowerCase();
+      const a = fActor.value;
+      const ac = fAction.value;
+      const ev = fEvent.value;
+      return rows.filter(r => {
+        if (a && r.actor !== a) return false;
+        if (ac && r.action !== ac) return false;
+        if (ev && r.eventId !== ev) return false;
+        if (q && !(r.actor + r.action + r.detail).toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function renderChip() {
+      const wrap = document.getElementById('filter-chip-wrap');
+      const ev = fEvent.value;
+      wrap.innerHTML = ev
+        ? `<span class="event-filter-chip">Filtered to event <b style="font-weight:600; margin:0 4px;">${ev}</b><button id="clear-event">×</button></span>`
+        : '';
+      if (ev) {
+        document.getElementById('clear-event').addEventListener('click', () => {
+          fEvent.value = ''; render();
+        });
+      }
+    }
+
+    function render() {
+      const data = applyFilters();
+      document.getElementById('count').textContent = `${data.length} of ${rows.length} entries`;
+      const body = document.getElementById('audit-body');
+      body.innerHTML = data.map(r => `
+        <tr>
+          <td class="ts-cell">${r.ts}</td>
+          <td class="actor-cell">${r.actor}</td>
+          <td class="action-cell">${r.action}</td>
+          <td class="detail-cell">${r.detail}</td>
+          <td><a href="audit.html?event=${r.eventId}" class="mono" style="font-size:10.5px; color:var(--teal); text-decoration:none;">${r.eventId}</a></td>
+          <td class="conf-cell">${r.conf != null ? Math.round(r.conf * 100) + '%' : '—'}</td>
+          <td class="auth-cell"><span class="auth-pill ${authPillClass(r.authority)}">${r.authority}</span></td>
+        </tr>
+      `).join('');
+      renderChip();
+    }
+
+    ['input', 'change'].forEach(evt => {
+      document.getElementById('search').addEventListener(evt, render);
+    });
+    [fActor, fAction, fEvent].forEach(el => el.addEventListener('change', render));
+
+    // ---- CSV export ----
+    document.getElementById('export-btn').addEventListener('click', () => {
+      const data = applyFilters();
+      const headers = ['Timestamp', 'Actor', 'Action', 'Detail', 'Event', 'Confidence', 'Authority'];
+      const esc = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      const csv = [headers.map(esc).join(',')]
+        .concat(data.map(r => [
+          r.ts, r.actor, r.action, r.detail, r.eventId,
+          r.conf != null ? Math.round(r.conf * 100) + '%' : '',
+          r.authority
+        ].map(esc).join(',')))
+        .join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      const ev = fEvent.value;
+      a.download = `sourceguard-audit-${ev || 'all'}-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      SG.toast(`Exported ${data.length} audit entries to CSV.`);
+    });
+
+    render();
+  })();
+  </script>
+</body>
+</html>

@@ -166,6 +166,46 @@
         </div>
       </div>
 
+      <!-- ===== Automation rules panel ===== -->
+      <div class="board-section-title" style="padding-top:18px;">Automation rules</div>
+      <div class="rules-panel" id="rules-panel">
+        <div class="rules-head">
+          <span class="panel-title">Thresholds the agents apply before staging or releasing</span>
+          <span class="mono" style="font-size:10.5px; color:var(--text-soft);" id="rules-saved">Saved · applies to next run</span>
+        </div>
+        <div class="rules-grid">
+          <div class="rule-item">
+            <label><span>Auto-stage limit</span><span class="v" id="rv-auto">$50K</span></label>
+            <input type="range" id="r-auto" min="10000" max="250000" step="5000" value="50000" />
+          </div>
+          <div class="rule-item">
+            <label><span>Buyer-review ceiling</span><span class="v" id="rv-review">$250K</span></label>
+            <input type="range" id="r-review" min="50000" max="1000000" step="10000" value="250000" />
+          </div>
+          <div class="rule-item">
+            <label><span>Min confidence · auto</span><span class="v" id="rv-conf-auto">0.85</span></label>
+            <input type="range" id="r-conf-auto" min="0.50" max="0.99" step="0.01" value="0.85" />
+          </div>
+          <div class="rule-item">
+            <label><span>Min confidence · review</span><span class="v" id="rv-conf-review">0.70</span></label>
+            <input type="range" id="r-conf-review" min="0.40" max="0.90" step="0.01" value="0.70" />
+          </div>
+        </div>
+        <div class="rules-flags">
+          <label><input type="checkbox" id="r-qualified" checked /> Require qualified supplier for auto-stage</label>
+          <label><input type="checkbox" id="r-single" checked /> Hold single-source plans for human review</label>
+        </div>
+      </div>
+
+      <!-- ===== Purchase orders panel ===== -->
+      <div class="board-section-title" style="padding-top:18px;">
+        Purchase orders
+        <span class="mono" style="font-size:10.5px; color:var(--text-soft); font-weight:400; margin-left:8px;" id="po-meta">Lifecycle: Drafted → Sent → Acknowledged → Confirmed</span>
+      </div>
+      <div class="po-panel">
+        <div class="po-list" id="po-list"></div>
+      </div>
+
       <!-- Final value banner -->
       <div class="value-banner" id="value-banner">
         <div class="vb-icon">✓</div>
@@ -200,7 +240,32 @@
       </div>
       <div class="modal-body">
         <div class="approval-summary">Split the 1,400&nbsp;t/mo pull-forward between Mill B and the incumbent.</div>
-        <div class="approval-sub">Moving the slider updates protected margin, avg lead time, and stockout risk in real time.</div>
+        <div class="approval-sub">Moving the slider updates protected margin, avg lead time, total commit, and the spend authority that owns this decision in real time.</div>
+
+        <!-- ===== Spend authority strip ===== -->
+        <div class="reason-label" style="font-family:var(--mono); font-size:10.5px; color:var(--text-soft); letter-spacing:0.06em; margin:14px 0 6px;">SPEND AUTHORITY · TOTAL COMMIT <span id="auth-commit" class="mono" style="color:var(--slate); font-weight:600; margin-left:6px;">$3.49M</span></div>
+        <div class="authority-strip" id="auth-strip">
+          <div class="tier-segment cleared" data-tier="agent">
+            <div class="t-label">Agent</div>
+            <div class="t-limit">stage only</div>
+          </div>
+          <div class="tier-segment cleared" data-tier="buyer">
+            <div class="t-label">Buyer · J. Alvarez</div>
+            <div class="t-limit">≤ $50K</div>
+          </div>
+          <div class="tier-segment cleared" data-tier="manager">
+            <div class="t-label">Mgr · R. Cole</div>
+            <div class="t-limit">≤ $250K</div>
+          </div>
+          <div class="tier-segment current" data-tier="cfo">
+            <div class="t-label">CFO · M. Tanaka</div>
+            <div class="t-limit">&gt; $250K</div>
+          </div>
+        </div>
+        <div class="authority-callout cfo" id="auth-callout">
+          <div class="ac-icon">!</div>
+          <div class="ac-text" id="auth-text">At this split the plan is <b id="auth-plan-value">$3.49M</b> — exceeds the Procurement Manager auto-approve limit of <b>$250K</b>. <b>CFO approval required</b> before agents release the POs.</div>
+        </div>
 
         <div class="split-display">
           <div class="split-side b">
@@ -241,7 +306,7 @@
       <div class="modal-foot">
         <button class="btn btn-ghost" id="approval-reject">Reject</button>
         <button class="btn btn-secondary" id="approval-adjust">Adjust split</button>
-        <button class="btn btn-primary" id="approval-approve">Approve plan</button>
+        <button class="btn btn-primary" id="approval-approve">Approve &amp; route to CFO</button>
       </div>
     </div>
   </div>

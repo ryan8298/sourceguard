@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SourceGuard — Escalations</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M2 6 L11 2 L20 6 L20 13 C20 17.5 16 19.5 11 21 C6 19.5 2 17.5 2 13 Z' fill='%231E2A33'/%3E%3Cpath d='M7 11 L10.2 14 L15.5 8.5' stroke='%236FB7BC' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"/>
+</head>
+<body>
+  <div class="page">
+    <div class="page-head">
+      <h1 class="page-title">Escalations</h1>
+      <div class="page-sub">Decisions the agents won't make on their own — single-source dependencies, declined POs with no qualified alternate, plans above spend authority, policy violations. Each carries the agents' recommended action; humans approve, reject, or escalate further.</div>
+    </div>
+
+    <div class="escalation-tabs">
+      <button class="tab active" data-tab="open">Open <span class="tab-count" id="cnt-open">0</span></button>
+      <button class="tab" data-tab="resolved">Resolved <span class="tab-count" id="cnt-resolved">0</span></button>
+      <button class="tab" data-tab="all">All <span class="tab-count" id="cnt-all">0</span></button>
+    </div>
+
+    <div id="esc-list"></div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (function () {
+    SG.renderNav('escalations');
+    SG.renderActivityBar();
+
+    const D = SG_DATA;
+    let currentTab = 'open';
+
+    function bandClass(b) { return b.id; } // hold | escalate | review | auto
+
+    function actorPillClass(owner) {
+      if (owner === 'CFO') return 'cfo-req';
+      if (owner === 'Manager') return 'manager';
+      if (owner === 'Buyer') return 'auto';
+      return 'readonly';
+    }
+
+    function renderList() {
+      const list = document.getElementById('esc-list');
+      const filtered = D.escalations.filter(e => {
+        if (currentTab === 'open') return !e.resolved;
+        if (currentTab === 'resolved') return e.resolved;
+        return true;
+      });
+      if (filtered.length === 0) {
+        list.innerHTML = `<div style="padding:40px; text-align:center; color:var(--text-muted); font-size:13px;">No escalations in this view.</div>`;
+        return;
+      }
+      list.innerHTML = filtered.map(e => `
+        <div class="escalation-card ${e.band.id === 'hold' ? 'hold' : ''} ${e.resolved ? 'resolved' : ''}" data-id="${e.id}">
+          <div class="esc-head">
+            <div>
+              <div class="esc-title">${e.title}</div>
+              <div class="esc-meta">
+                <span class="band-pill ${bandClass(e.band)}">${e.band.label}</span>
+                <span>Event <b>${e.eventId}</b></span>
+                <span>Raised <b>${e.raised}</b></span>
+                <span>Confidence <b class="mono">${Math.round(e.confidence * 100)}%</b></span>
+                <span>Owner <span class="auth-pill ${actorPillClass(e.owner)}">${e.owner}</span></span>
+                ${e.resolved ? `<span class="auth-pill auto">✓ Resolved · ${e.resolvedNote || 'closed'}</span>` : ''}
+              </div>
+            </div>
+          </div>
+          <div class="esc-reason">${e.reason}</div>
+          <div class="esc-rec">
+            <div class="esc-rec-label">AGENT RECOMMENDATION</div>
+            ${e.recommended}
+          </div>
+          ${e.resolved ? '' : `
+            <div class="esc-actions">
+              ${e.actions.map((a, i) => `<button class="btn ${i === 0 ? 'btn-primary' : (i === e.actions.length - 1 ? 'btn-ghost' : 'btn-secondary')}" data-action="${a}">${a}</button>`).join('')}
+            </div>
+          `}
+        </div>
+      `).join('');
+
+      list.querySelectorAll('.escalation-card').forEach(card => {
+        const id = card.dataset.id;
+        card.querySelectorAll('button[data-action]').forEach(btn => {
+          btn.addEventListener('click', () => resolveEscalation(id, btn.dataset.action));
+        });
+      });
+    }
+
+    function resolveEscalation(id, action) {
+      const e = D.escalations.find(x => x.id === id);
+      if (!e) return;
+      e.resolved = true;
+      e.resolvedNote = action;
+      SG.toast(`${e.id}: "${action}" logged`);
+      SG.pushActivity({
+        ts: 'Just now', ag: '⚑',
+        text: `<b>Escalation ${e.id}</b> — "${action}" by user · ${e.title}`
+      });
+      updateCounts();
+      renderList();
+      // Also update the nav badge live
+      const navBadge = document.querySelector('.nav-badge');
+      const open = D.escalations.filter(x => !x.resolved).length;
+      if (navBadge) {
+        if (open === 0) { navBadge.remove(); }
+        else navBadge.textContent = open;
+      }
+    }
+
+    function updateCounts() {
+      const all = D.escalations.length;
+      const open = D.escalations.filter(e => !e.resolved).length;
+      const resolved = all - open;
+      document.getElementById('cnt-open').textContent = open;
+      document.getElementById('cnt-resolved').textContent = resolved;
+      document.getElementById('cnt-all').textContent = all;
+    }
+
+    document.querySelectorAll('.tab').forEach(t => {
+      t.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+        t.classList.add('active');
+        currentTab = t.dataset.tab;
+        renderList();
+      });
+    });
+
+    updateCounts();
+    renderList();
+  })();
+  </script>
+</body>
+</html>

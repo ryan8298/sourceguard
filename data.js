@@ -241,6 +241,147 @@ approval_request    = drafted, $410K protected margin`,
     finalized: false
   };
 
+  // ===== Spend-authority framework =====
+  // Plans flow up the tiers based on $ at commit. Agent never silently commits above its tier.
+  const spendTiers = [
+    { id: 'agent',   label: 'Agent auto-stage', limit: 0,        actor: 'Agent',               note: 'Agents may stage drafts only.' },
+    { id: 'buyer',   label: 'Buyer',            limit: 50_000,   actor: 'Buyer · J. Alvarez',  note: 'Auto-approve under $50K when supplier qualified + confidence ≥ 0.80.' },
+    { id: 'manager', label: 'Procurement Mgr',  limit: 250_000,  actor: 'Mgr · R. Cole',       note: 'Auto-approve under $250K when supplier qualified + confidence ≥ 0.85.' },
+    { id: 'cfo',     label: 'CFO',              limit: 5_000_000,actor: 'CFO · M. Tanaka',     note: 'Required above $250K, or for any single-source dependency.' }
+  ];
+
+  // Helper: given $ value, return the tier that owns the decision.
+  function tierFor(amount) {
+    for (const t of spendTiers) {
+      if (amount <= t.limit) return t;
+    }
+    return spendTiers[spendTiers.length - 1];
+  }
+
+  // ===== Automation rules (editable in UI) =====
+  const automationRules = {
+    autoStageLimit:     50_000,    // auto-stage POs at/under this
+    buyerReviewLimit:   250_000,   // single-buyer review band
+    minConfidenceAuto:  0.85,      // confidence floor for auto-stage
+    minConfidenceReview:0.70,      // below this -> hold for human review
+    requireQualified:   true,      // unqualified supplier never auto-stages
+    holdSingleSource:   true       // single-source dependencies always escalate
+  };
+
+  // Confidence-band labels
+  function bandFor(conf, qualified, amount) {
+    if (!qualified) return { id: 'hold',   label: 'HOLD · unqualified',  color: 'red' };
+    if (conf < automationRules.minConfidenceReview) return { id: 'hold', label: 'HOLD · low confidence', color: 'red' };
+    if (conf >= automationRules.minConfidenceAuto && amount <= automationRules.autoStageLimit)
+      return { id: 'auto',   label: 'AUTO-STAGE',        color: 'green' };
+    if (amount <= automationRules.buyerReviewLimit)
+      return { id: 'review', label: 'BUYER REVIEW',      color: 'amber' };
+    return { id: 'escalate', label: 'ESCALATE',          color: 'amber' };
+  }
+
+  // ===== Purchase orders — lifecycle =====
+  // States: Drafted → Sent → Acknowledged → Confirmed   (happy path)
+  //                                       → Back-ordered (supplier flag)
+  //                                       → Declined     (supplier refuses)
+  const purchaseOrders = [
+    // Active steel event POs — staged, awaiting approval
+    { id: 'PO-26-0418', supplier: 'Mill B, Midwest',     supplierId: 's-mill-b',  qty: '980 t', value: 2_310_000, state: 'Drafted',     leadTime: '5 wk', eventId: 'evt-2026-018', drafted: '4m ago', notes: 'Awaiting human approval on dual-source split.' },
+    { id: 'PO-26-0419', supplier: 'Domestic Mill A',     supplierId: 's-mill-a',  qty: '420 t', value: 1_180_000, state: 'Drafted',     leadTime: '6 wk', eventId: 'evt-2026-018', drafted: '4m ago', notes: 'Incumbent share of dual-source plan.' },
+    // Recent live POs — different states so the system reads as messy real-world
+    { id: 'PO-26-0417', supplier: 'NovaChem Polymers',   supplierId: 's-resin-2', qty: '180 t', value: 410_000,   state: 'Confirmed',   leadTime: '6 wk', eventId: 'evt-2026-016', drafted: '2d ago', notes: 'Ship date confirmed Jun 21.' },
+    { id: 'PO-26-0416', supplier: 'Polymer Source Inc.', supplierId: 's-resin-1', qty: '120 t', value: 296_000,   state: 'Acknowledged',leadTime: '5 wk', eventId: 'evt-2026-016', drafted: '2d ago', notes: 'Supplier ack; mill slot pending.' },
+    { id: 'PO-26-0414', supplier: 'Coppersmith & Sons',  supplierId: 's-cu-1',    qty: '60 t',  value: 504_000,   state: 'Sent',        leadTime: '4 wk', eventId: 'evt-2026-017', drafted: '5d ago', notes: 'Submitted to supplier portal; no ack yet (SLA 48h).' },
+    { id: 'PO-26-0411', supplier: 'Arctic Gas & Specialty', supplierId: 's-ref-2', qty: '4,200 lb', value: 268_000, state: 'Back-ordered', leadTime: '7 wk', eventId: 'evt-2026-015', drafted: '6d ago', notes: 'Supplier reports R-454B allocation cut; offered partial (2,800 lb) in 5 wk.' },
+    { id: 'PO-26-0408', supplier: 'CoolChem Distribution', supplierId: 's-ref-1', qty: '3,800 lb', value: 312_000, state: 'Declined',     leadTime: '—',   eventId: 'evt-2026-015', drafted: '8d ago', notes: 'Supplier declined: post-tariff repricing pending. Re-quote requested.' }
+  ];
+
+  // ===== Escalations queue =====
+  // Things the agents can't confidently resolve.
+  const escalations = [
+    {
+      id: 'esc-001',
+      eventId: 'evt-2026-014',
+      title: 'Corrugated B-flute — single-source dependency, no qualified substitute',
+      reason: 'Midwest Corrugated is the only qualified supplier for B-flute in scope. Qualification of an alternate takes ~6 weeks; current contract reopens Aug 15.',
+      recommended: 'Open RFQ + qualification track with Heartland Box Co. (lead 6 wk); negotiate 90-day price hold with incumbent in parallel.',
+      band: { id: 'hold', label: 'HOLD · single-source', color: 'red' },
+      confidence: 0.62,
+      owner: 'CFO',
+      raised: '4d ago',
+      actions: ['Approve exception', 'Request qualification', 'Escalate to CFO']
+    },
+    {
+      id: 'esc-002',
+      eventId: 'evt-2026-015',
+      title: 'R-454B refrigerant — supplier declined re-quote',
+      reason: 'CoolChem Distribution declined PO-26-0408 pending post-tariff repricing. Arctic Gas back-ordered partial. No third qualified source within 4-week lead.',
+      recommended: 'Approve emergency RFQ to two unqualified Mexican distributors (qual lead ~3 wk) and pull forward 6 weeks of stock at Arctic’s partial-allocation price.',
+      band: { id: 'escalate', label: 'ESCALATE · no qualified alt', color: 'amber' },
+      confidence: 0.71,
+      owner: 'CFO',
+      raised: '1d ago',
+      actions: ['Approve exception', 'Request qualification', 'Escalate to CFO']
+    },
+    {
+      id: 'esc-003',
+      eventId: 'evt-2026-018',
+      title: 'Cold-rolled steel — plan exceeds spend authority',
+      reason: 'Dual-source plan totals $3.49M committed across two POs. This exceeds Procurement Manager auto-approve limit ($250K). CFO approval required before release.',
+      recommended: 'Route to CFO for sign-off on the dual-source split; agents will not release POs until decision logged.',
+      band: { id: 'escalate', label: 'ESCALATE · over authority', color: 'amber' },
+      confidence: 0.86,
+      owner: 'CFO',
+      raised: 'Just now',
+      actions: ['Approve exception', 'Approve with conditions', 'Reject']
+    },
+    {
+      id: 'esc-004',
+      eventId: 'evt-2026-013',
+      title: 'Aluminum 6061-T6 — all options above margin floor',
+      reason: 'Spot quotes from all three qualified mills are above the 12% margin-floor threshold set in policy. No path to in-policy commit this cycle.',
+      recommended: 'Request a one-cycle margin-floor waiver from CFO; hedge 30% of next-quarter volume on Comex.',
+      band: { id: 'hold', label: 'HOLD · margin floor', color: 'red' },
+      confidence: 0.74,
+      owner: 'CFO',
+      raised: '9d ago',
+      actions: ['Approve exception', 'Reject', 'Escalate to CFO']
+    }
+  ];
+
+  // ===== Audit log =====
+  // Per-event timeline of every agent assessment, sourcing rec, scenario, PO action, human approval.
+  // Each row: ts, actor, action, confidence (if applicable), authority applied, eventId, detail.
+  const auditLog = [
+    // Active steel event
+    { ts: '2026-06-01 19:08:24', eventId: 'evt-2026-018', actor: 'Demand Signal Agent',  action: 'Exposure assessed',           conf: 0.94, authority: 'Read-only',     detail: '22 open orders · 14 SKUs · 1,460 t committed weeks W25–W30.' },
+    { ts: '2026-06-01 19:08:41', eventId: 'evt-2026-018', actor: 'Market Watch Agent',   action: 'Cost event quantified',       conf: 0.91, authority: 'Read-only',     detail: '+18% price · +3 wk lead slip · exposure $1.90M (full pass-through).' },
+    { ts: '2026-06-01 19:08:58', eventId: 'evt-2026-018', actor: 'Sourcing Agent',       action: 'Alternates returned',         conf: 0.88, authority: 'Read-only',     detail: '3 candidates: Mill A (incumbent) · Mill B (qualified) · Pacific Steel Trading (needs qual).' },
+    { ts: '2026-06-01 19:09:14', eventId: 'evt-2026-018', actor: 'Scenario Agent',       action: 'Scenarios modeled',           conf: 0.86, authority: 'Read-only',     detail: 'Stay -$1.90M · Switch -$0.95M (capacity overflow) · Dual 70/30 -$1.49M (recommended, $410K protected).' },
+    { ts: '2026-06-01 19:09:32', eventId: 'evt-2026-018', actor: 'PO Orchestration Agent', action: 'POs drafted',                conf: 0.93, authority: 'Stage only',    detail: 'PO-26-0418 Mill B $2.31M · PO-26-0419 Mill A $1.18M. Total commit $3.49M.' },
+    { ts: '2026-06-01 19:09:33', eventId: 'evt-2026-018', actor: 'Spend Authority',     action: 'Authority check',             conf: null, authority: 'CFO required',  detail: '$3.49M total exceeds Procurement Manager limit ($250K). Routed to CFO.' },
+
+    // Copper event (Actioned)
+    { ts: '2026-05-22 11:14:02', eventId: 'evt-2026-017', actor: 'Market Watch Agent',   action: 'Cost event quantified',       conf: 0.89, authority: 'Read-only',     detail: '+12% on LME 3-mo copper · exposure $840K.' },
+    { ts: '2026-05-22 11:14:38', eventId: 'evt-2026-017', actor: 'Scenario Agent',       action: 'Scenarios modeled',           conf: 0.83, authority: 'Read-only',     detail: 'Dual-source 60/40 Coppersmith/Great Lakes — protects $186K.' },
+    { ts: '2026-05-22 11:15:09', eventId: 'evt-2026-017', actor: 'PO Orchestration Agent', action: 'PO sent',                   conf: 0.91, authority: 'Auto-stage',    detail: 'PO-26-0414 Coppersmith $504K — over $250K limit, routed to CFO.' },
+    { ts: '2026-05-22 13:02:55', eventId: 'evt-2026-017', actor: 'Mgr · R. Cole',         action: 'Approval logged',             conf: null, authority: 'Manager',       detail: 'Plan approved at 60/40 split. PO-26-0414 released.' },
+
+    // ABS resin (Closed)
+    { ts: '2026-05-14 09:22:11', eventId: 'evt-2026-016', actor: 'Market Watch Agent',   action: 'Lead-time slip detected',     conf: 0.92, authority: 'Read-only',     detail: 'ABS lead time +4 wk — exposure $520K.' },
+    { ts: '2026-05-14 09:24:30', eventId: 'evt-2026-016', actor: 'PO Orchestration Agent', action: 'PO drafted',                conf: 0.94, authority: 'Auto-stage',    detail: 'PO-26-0417 NovaChem $410K, PO-26-0416 Polymer Source $296K. Total $706K, routed to CFO.' },
+    { ts: '2026-05-14 14:00:01', eventId: 'evt-2026-016', actor: 'CFO · M. Tanaka',       action: 'Approval logged',             conf: null, authority: 'CFO',           detail: 'Dual-source approved. POs released.' },
+    { ts: '2026-05-18 08:11:42', eventId: 'evt-2026-016', actor: 'NovaChem Polymers',    action: 'PO Confirmed',                conf: null, authority: 'Supplier',      detail: 'PO-26-0417 confirmed; ship date Jun 21.' },
+
+    // Refrigerant (Actioned, messy)
+    { ts: '2026-05-09 10:01:18', eventId: 'evt-2026-015', actor: 'Market Watch Agent',   action: 'Tariff change ingested',      conf: 0.95, authority: 'Read-only',     detail: 'R-454B tariff +22% landed effective Jul 1 — exposure $1.34M.' },
+    { ts: '2026-05-25 16:45:00', eventId: 'evt-2026-015', actor: 'CoolChem Distribution',action: 'PO Declined',                 conf: null, authority: 'Supplier',      detail: 'PO-26-0408 declined pending repricing.' },
+    { ts: '2026-05-26 09:30:00', eventId: 'evt-2026-015', actor: 'Sourcing Agent',       action: 'Alternate re-pulled',         conf: 0.78, authority: 'Read-only',     detail: 'Pivoted to Arctic Gas & Specialty; PO-26-0411 issued.' },
+    { ts: '2026-05-30 14:20:00', eventId: 'evt-2026-015', actor: 'Arctic Gas & Specialty', action: 'PO Back-ordered',           conf: null, authority: 'Supplier',      detail: 'Allocation cut; partial (2,800 lb) offered in 5 wk. Escalation esc-002 raised.' },
+
+    // Packaging (Assessed)
+    { ts: '2026-05-02 08:00:00', eventId: 'evt-2026-014', actor: 'Sourcing Agent',       action: 'Single-source flagged',       conf: 0.69, authority: 'Read-only',     detail: 'Midwest Corrugated is sole qualified B-flute supplier. Escalation esc-001 raised.' }
+  ];
+
   return {
     costEvents,
     suppliers,
@@ -249,6 +390,13 @@ approval_request    = drafted, $410K protected margin`,
     agents,
     initialActivity,
     reports,
-    activeRun
+    activeRun,
+    spendTiers,
+    tierFor,
+    automationRules,
+    bandFor,
+    purchaseOrders,
+    escalations,
+    auditLog
   };
 })();

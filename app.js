@@ -2,10 +2,12 @@
 
 (function () {
   const PAGES = [
-    { id: 'situation', label: 'Situation Room', href: 'index.html' },
-    { id: 'events',    label: 'Cost Events',    href: 'events.html' },
-    { id: 'suppliers', label: 'Suppliers',      href: 'suppliers.html' },
-    { id: 'reports',   label: 'Reports',        href: 'reports.html' }
+    { id: 'situation',   label: 'Situation Room', href: 'index.html' },
+    { id: 'events',      label: 'Cost Events',    href: 'events.html' },
+    { id: 'suppliers',   label: 'Suppliers',      href: 'suppliers.html' },
+    { id: 'escalations', label: 'Escalations',    href: 'escalations.html' },
+    { id: 'audit',       label: 'Audit Log',      href: 'audit.html' },
+    { id: 'reports',     label: 'Reports',        href: 'reports.html' }
   ];
 
   window.SG = {
@@ -39,9 +41,13 @@
           SourceGuard
         </a>
         <div class="nav-sections">
-          ${PAGES.map(p => `
-            <a href="${p.href}" class="nav-link ${p.id === activeId ? 'active' : ''}">${p.label}</a>
-          `).join('')}
+          ${PAGES.map(p => {
+            let badge = '';
+            if (p.id === 'escalations' && window.SG_DATA && SG_DATA.escalations) {
+              badge = ` <span class="nav-badge">${SG_DATA.escalations.length}</span>`;
+            }
+            return `<a href="${p.href}" class="nav-link ${p.id === activeId ? 'active' : ''}">${p.label}${badge}</a>`;
+          }).join('')}
         </div>
         <div class="nav-meta">
           <span><span class="live-dot"></span> Live</span>
